@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>OBS Newspaper Quote Overlay</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,700;0,900;1,700&display=swap');
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    width: 1920px;
+    height: 1080px;
+    background: #121212;
+    overflow: hidden;
+    font-family: 'Courier Prime', monospace;
+    position: relative;
+  }
+
+  /* Эффект фотовспышки при появлении цитаты */
+  #flash {
+    position: fixed;
+    inset: 0;
+    background: #fffdf5;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  .flash-active {
+    animation: cameraFlash 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  @keyframes cameraFlash {
+    0% { opacity: 0.65; }
+    100% { opacity: 0; }
+  }
+
+  /* Контейнер карточки (правый нижний угол) */
+  #card-container {
+    position: absolute;
+    bottom: 65px;
+    right: 65px;
+    width: 460px;
+    perspective: 1000px;
+    z-index: 100;
+  }
+
+  /* Сама газетная вырезка */
+  .clipping {
+    background-color: #ebe4d3;
+    background-image: 
+      radial-gradient(rgba(0, 0, 0, 0.08) 1px, transparent 0),
+      linear-gradient(135deg, rgba(255,255,255,0.4) 0%, rgba(180,165,140,0.25) 100%);
+    background-size: 4px 4px, 100% 100%;
+    color: #161513;
+    padding: 24px 28px 22px;
+    border: 2px solid #161513;
+    box-shadow: 
+      0 18px 35px rgba(0, 0, 0, 0.65),
+      inset 0 0 35px rgba(110, 95, 70, 0.25);
+    position: relative;
+    transform-origin: center center;
+    opacity: 0;
+    transform: translateY(120px) rotate(6deg) scale(1.08);
+    transition: 
+      transform 0.55s cubic-bezier(0.175, 0.885, 0.32, 1.15),
+      opacity 0.35s ease;
+  }
+
+  .clipping.visible {
+    opacity: 1;
+    transform: translateY(0) rotate(-1.8deg) scale(1);
+  }
+
+  .clipping.hiding {
+    opacity: 0;
+    transform: translateX(140px) rotate(4deg) scale(0.95);
+    transition: 
+      transform 0.5s cubic-bezier(0.6, -0.28, 0.735, 0.045),
+      opacity 0.4s ease;
+  }
+
+  /* Декоративный кусочек скотча сверху */
+  .tape {
+    position: absolute;
+    top: -14px;
+    left: 50%;
+    transform: translateX(-50%) rotate(1.5deg);
+    width: 110px;
+    height: 26px;
+    background: rgba(235, 225, 195, 0.65);
+    border-left: 1px dashed rgba(0,0,0,0.2);
+    border-right: 1px dashed rgba(0,0,0,0.2);
+    box-shadow: 0 2px 5px rgba(0,0,0,0.15);
+    backdrop-filter: blur(1px);
+  }
+
+  /* Шапка газеты */
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 3px double #161513;
+    padding-bottom: 8px;
+    margin-bottom: 14px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+  }
+
+  .badge {
+    background: #161513;
+    color: #ebe4d3;
+    padding: 2px 7px;
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
+
+  /* Текст цитаты */
+  .quote-body {
+    font-family: 'Playfair Display', serif;
+    font-size: 25px;
+    font-weight: 900;
+    line-height: 1.25;
+    color: #111;
+    margin-bottom: 16px;
+    word-wrap: break-word;
+  }
+
+  .quote-body::before {
+    content: "«";
+    color: #8b1e1e;
+    margin-right: 2px;
+  }
+
+  .quote-body::after {
+    content: "»";
+    color: #8b1e1e;
+    margin-left: 2px;
+  }
+
+  /* Подвал карточки */
+  .footer {
+    border-top: 1px solid #161513;
+    padding-top: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: #3a3630;
+  }
+
+  .author {
+    font-weight: 700;
+    color: #161513;
+  }
+
+  /* Штамп */
+  .stamp {
+    position: absolute;
+    bottom: 34px;
+    right: 22px;
+    border: 2px solid rgba(139, 30, 30, 0.55);
+    color: rgba(139, 30, 30, 0.55);
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 6px;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    transform: rotate(-11deg);
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<div id="flash"></div>
+
+<div id="card-container">
+  <div class="clipping" id="clipping">
+    <div class="tape"></div>
+    <div class="header">
+      <span class="badge" id="quote-badge">ЭКСТРЕННАЯ ХРОНИКА</span>
+      <span id="quote-time">00:00</span>
+    </div>
+    <div class="quote-body" id="quote-text">Цитата дня появится здесь</div>
+    <div class="stamp" id="quote-stamp">В АРХИВ ЭФИРА</div>
+    <div class="footer">
+      <span>ЗАФИКСИРОВАЛ: <span class="author" id="quote-author">@viewer</span></span>
+      <span id="quote-num">№ 001</span>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ================= НАСТРОЙКИ =================
+  const CONFIG = {
+    channel: 'verst3ll',     // <-- ВПИШИ СВОЙ НИК НА TWITCH (маленькими буквами)
+    commands: ['!цитата', '!quote'],   // Команды запуска
+    displayDuration: 10000,            // Сколько висит карточка (в мс, 10000 = 10 сек)
+    onlyPrivileged: false,              // true = только стример, модераторы и VIP; false = весь чат
+    soundEnabled: true,                // Включить звук затвора камеры
+    soundVolume: 0.35                  // Громкость звука (от 0.0 до 1.0)
+  };
+  // =============================================
+
+  const clipping = document.getElementById('clipping');
+  const flash = document.getElementById('flash');
+  const textEl = document.getElementById('quote-text');
+  const authorEl = document.getElementById('quote-author');
+  const timeEl = document.getElementById('quote-time');
+  const numEl = document.getElementById('quote-num');
+  const badgeEl = document.getElementById('quote-badge');
+  const stampEl = document.getElementById('quote-stamp');
+
+  const queue = [];
+  let isShowing = false;
+  let quoteCounter = 1;
+
+  // Синтез звука механического затвора камеры (без внешних файлов)
+  function playShutterSound() {
+    if (!CONFIG.soundEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+
+      // Клик затвора (белый шум + резкий спад)
+      const bufferSize = ctx.sampleRate * 0.08;
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.015));
+      }
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1800, now);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(CONFIG.soundVolume, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+
+      noise.start(now);
+      noise.stop(now + 0.08);
+    } catch (e) {
+      console.warn('Audio error:', e);
+    }
+  }
+
+  function triggerQuote(text, author, targetUser) {
+    queue.push({ text, author, targetUser });
+    processQueue();
+  }
+
+  function processQueue() {
+    if (isShowing || queue.length === 0) return;
+    isShowing = true;
+
+    const item = queue.shift();
+    const now = new Date();
+    const timeStr = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+
+    textEl.textContent = item.text;
+    
+    if (item.targetUser) {
+      authorEl.textContent = '@' + item.targetUser + ' (модер: @' + item.author + ')';
+      badgeEl.textContent = 'ОБЪЯВЛЕНИЕ МОДЕРАТОРА';
+      stampEl.textContent = 'ПОД НАДЗОРОМ';
+    } else {
+      authorEl.textContent = '@' + item.author;
+      badgeEl.textContent = 'ЭКСТРЕННАЯ ХРОНИКА';
+      stampEl.textContent = 'В АРХИВ ЭФИРА';
+    }
+
+    timeEl.textContent = timeStr;
+    numEl.textContent = '№ ' + String(quoteCounter++).padStart(3, '0');
+
+    // Сброс классов
+    clipping.classList.remove('hiding', 'visible');
+    flash.classList.remove('flash-active');
+    void clipping.offsetWidth; // Reflow
+
+    // Вспышка + звук + появление карточки
+    flash.classList.add('flash-active');
+    playShutterSound();
+    clipping.classList.add('visible');
+
+    setTimeout(() => {
+      clipping.classList.remove('visible');
+      clipping.classList.add('hiding');
+
+      setTimeout(() => {
+        isShowing = false;
+        processQueue();
+      }, 600);
+    }, CONFIG.displayDuration);
+  }
+
+  // Подключение к чату Twitch по анонимному WebSocket
+  function connectTwitch() {
+    const channel = CONFIG.channel.toLowerCase().trim();
+    if (!channel || channel === 'твой_ник_на_твиче') return;
+
+    const ws = new WebSocket('wss://irc-ws.chat.twitch.tv:443');
+
+    ws.onopen = () => {
+      ws.send('CAP REQ :twitch.tv/tags');
+      ws.send('PASS SCHMOOPIIE');
+      ws.send('NICK justinfan' + Math.floor(Math.random() * 89999 + 10000));
+      ws.send('JOIN #' + channel);
+    };
+
+    ws.onmessage = (event) => {
+      const rawData = event.data;
+      const lines = rawData.split('\r\n');
+      for (const line of lines) {
+        if (!line) continue;
+        if (line.startsWith('PING')) {
+          ws.send('PONG :tmi.twitch.tv');
+          continue;
+        }
+
+        if (line.includes('PRIVMSG')) {
+          const badgeMatch = line.match(/badges=([^;]*)/);
+          const displayMatch = line.match(/display-name=([^;]*)/);
+          const msgMatch = line.match(/PRIVMSG #[^ ]+ :(.+)/);
+
+          if (!msgMatch) continue;
+
+          const badges = badgeMatch ? badgeMatch[1] : '';
+          const author = (displayMatch && displayMatch[1]) ? displayMatch[1] : 'Viewer';
+          const message = msgMatch[1].trim();
+
+          // Проверка прав (стример, модер, VIP)
+          const isAllowed = !CONFIG.onlyPrivileged || 
+            badges.includes('broadcaster') || 
+            badges.includes('moderator') || 
+            badges.includes('vip');
+
+          if (!isAllowed) continue;
+
+          // Отладка: выводим строку, чтобы понять, что именно парсим
+          console.log('Parsing line:', line);
+
+          for (const cmd of CONFIG.commands) {
+            const lowerMsg = message.toLowerCase();
+            // Проверяем, начинается ли сообщение строго с команды + пробел, либо просто команда
+            if (lowerMsg === cmd || lowerMsg.startsWith(cmd + ' ')) {
+              const remainder = message.slice(cmd.length).trim();
+              
+              const replyMatch = line.match(/reply-parent-display-name=([^;]*)/);
+              const targetUser = replyMatch ? decodeURIComponent(replyMatch[1]) : null;
+
+              let quoteText = remainder;
+              
+              if (!quoteText && targetUser) {
+                const bodyMatch = line.match(/reply-parent-msg-body=([^;]*)/);
+                quoteText = bodyMatch ? decodeURIComponent(bodyMatch[1]).replace(/\\s/g, ' ') : "Цитата";
+              }
+
+              if (quoteText.length > 0) {
+                triggerQuote(quoteText, targetUser || author, targetUser ? author : null);
+                break;
+              }
+            }
+          }
+        }
+      }
+    };
+
+    ws.onclose = () => {
+      setTimeout(connectTwitch, 3000);
+    };
+  }
+
+  connectTwitch();
+
+  // Тестовый режим: клик по экрану в окне "Взаимодействовать" в OBS или ?test=1 в URL
+  document.body.addEventListener('click', () => {
+    triggerQuote('Я не проиграл, я просто дал им фору на три раунда.', 'mod_slon');
+  });
+
+  if (window.location.search.includes('test=1')) {
+    setTimeout(() => {
+      triggerQuote('Тестовая вырезка в эфире. Всё работает чётко.', 'verstell');
+    }, 800);
+  }
+</script>
+</body>
+</html>
