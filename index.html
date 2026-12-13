@@ -206,7 +206,7 @@
     channel: 'verst3ll',     // Ник по умолчанию (используется, если в ссылке не указан ?channel=)
     commands: ['!цитата', '!quote'],   // Команды запуска
     displayDuration: 10000,            // Сколько висит карточка (в мс, 10000 = 10 сек)
-    onlyPrivileged: false,              // true = только стример, модераторы и VIP; false = весь чат
+    onlyPrivileged: true,              // true = только стример, модераторы и VIP; false = весь чат
     soundEnabled: true,                // Включить звук затвора камеры
     soundVolume: 0.35                  // Громкость звука (от 0.0 до 1.0)
   };
@@ -234,6 +234,7 @@
   if (debugEl && debugOn) debugEl.style.display = 'block';
 
   const queue = [];
+  const recentMessages = {}; // login -> последнее сообщение пользователя
   let isShowing = false;
   let quoteCounter = 1;
 
@@ -381,7 +382,12 @@
           const author = tags['display-name'] || 'Viewer';
           const message = msgMatch[1].trim();
 
-          // Проверка прав (стример, модер, VIP)
+          // Запоминаем последнее сообщение каждого пользователя (нужно, чтобы цитировать зрителей)
+          const login = (tags['login'] || author).toLowerCase();
+          recentMessages[login] = message;
+          recentMessages[author.toLowerCase()] = message;
+
+          // Проверка прав (стример, модер, VIP) — только они могут вызывать цитату
           const isAllowed = !CONFIG.onlyPrivileged || 
             badges.includes('broadcaster') || 
             badges.includes('moderator') || 
@@ -392,21 +398,31 @@
           // Отладка: выводим строку, чтобы понять, что именно парсим
           console.log('Parsing line:', line);
 
+          // Некоторые клиенты при ответе добавляют "@ник" перед текстом
+          const mentionMatch = message.match(/^@(\S+)\s+(.*)$/);
+          const mentionedUser = mentionMatch ? mentionMatch[1] : null;
+          const cmdSource = mentionMatch ? mentionMatch[2] : message;
+
           for (const cmd of CONFIG.commands) {
-            const lowerMsg = message.toLowerCase();
-            // Проверяем, начинается ли сообщение строго с команды + пробел, либо просто команда
+            const lowerMsg = cmdSource.toLowerCase();
+            // Команда либо строго равна, либо начинается с команды + пробел
             if (lowerMsg === cmd || lowerMsg.startsWith(cmd + ' ')) {
-              const remainder = message.slice(cmd.length).trim();
-              
-              // Автор сообщения, на которое ответили (реплай)
-              const targetUser = tags['reply-parent-display-name'] || 
-                                 tags['reply-parent-user-login'] || null;
+              const remainder = cmdSource.slice(cmd.length).trim();
+
+              // Кого цитируем: тег реплая → иначе @упоминание
+              const targetUser = tags['reply-parent-display-name'] ||
+                                 tags['reply-parent-user-login'] ||
+                                 mentionedUser || null;
 
               let quoteText = remainder;
-              
-              // Если команда без текста и это реплай — берём текст родительского сообщения
+
+              // Если команда без текста — берём текст отвеченного сообщения
               if (!quoteText && targetUser) {
-                quoteText = tags['reply-parent-msg-body'] || 'Цитата';
+                let parentText = tags['reply-parent-msg-body'];
+                if (!parentText && mentionedUser) {
+                  parentText = recentMessages[mentionedUser.toLowerCase()];
+                }
+                quoteText = parentText || 'Цитата';
               }
 
               if (quoteText.length > 0) {
