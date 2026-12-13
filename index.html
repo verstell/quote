@@ -317,6 +317,28 @@
     }, CONFIG.displayDuration);
   }
 
+  // Разбор IRCv3-тегов Twitch (@key=value;key2=value2 :prefix PRIVMSG ...)
+  function parseTags(line) {
+    const tags = {};
+    if (line[0] !== '@') return tags;
+    const spaceIdx = line.indexOf(' ');
+    if (spaceIdx === -1) return tags;
+    const tagPart = line.slice(1, spaceIdx);
+    for (const pair of tagPart.split(';')) {
+      const eq = pair.indexOf('=');
+      if (eq === -1) continue;
+      const key = pair.slice(0, eq);
+      const val = pair.slice(eq + 1)
+        .replace(/\\s/g, ' ')
+        .replace(/\\:/g, ';')
+        .replace(/\\r/g, '\r')
+        .replace(/\\n/g, '\n')
+        .replace(/\\\\/g, '\\');
+      tags[key] = val;
+    }
+    return tags;
+  }
+
   // Подключение к чату Twitch по анонимному WebSocket
   function connectTwitch() {
     const channel = CONFIG.channel.toLowerCase().trim();
@@ -342,14 +364,13 @@
         }
 
         if (line.includes('PRIVMSG')) {
-          const badgeMatch = line.match(/badges=([^;]*)/);
-          const displayMatch = line.match(/display-name=([^;]*)/);
+          const tags = parseTags(line);
           const msgMatch = line.match(/PRIVMSG #[^ ]+ :(.+)/);
 
           if (!msgMatch) continue;
 
-          const badges = badgeMatch ? badgeMatch[1] : '';
-          const author = (displayMatch && displayMatch[1]) ? displayMatch[1] : 'Viewer';
+          const badges = tags['badges'] || '';
+          const author = tags['display-name'] || 'Viewer';
           const message = msgMatch[1].trim();
 
           // Проверка прав (стример, модер, VIP)
@@ -369,14 +390,15 @@
             if (lowerMsg === cmd || lowerMsg.startsWith(cmd + ' ')) {
               const remainder = message.slice(cmd.length).trim();
               
-              const replyMatch = line.match(/reply-parent-display-name=([^;]*)/);
-              const targetUser = replyMatch ? decodeURIComponent(replyMatch[1]) : null;
+              // Автор сообщения, на которое ответили (реплай)
+              const targetUser = tags['reply-parent-display-name'] || 
+                                 tags['reply-parent-user-login'] || null;
 
               let quoteText = remainder;
               
+              // Если команда без текста и это реплай — берём текст родительского сообщения
               if (!quoteText && targetUser) {
-                const bodyMatch = line.match(/reply-parent-msg-body=([^;]*)/);
-                quoteText = bodyMatch ? decodeURIComponent(bodyMatch[1]).replace(/\\s/g, ' ') : "Цитата";
+                quoteText = tags['reply-parent-msg-body'] || 'Цитата';
               }
 
               if (quoteText.length > 0) {
