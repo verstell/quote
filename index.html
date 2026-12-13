@@ -201,7 +201,7 @@
 <script>
   // ================= НАСТРОЙКИ =================
   const CONFIG = {
-    channel: 'verst3ll',     // <-- ВПИШИ СВОЙ НИК НА TWITCH (маленькими буквами)
+    channel: 'verst3ll',     // Ник по умолчанию (используется, если в ссылке не указан ?channel=)
     commands: ['!цитата', '!quote'],   // Команды запуска
     displayDuration: 10000,            // Сколько висит карточка (в мс, 10000 = 10 сек)
     onlyPrivileged: false,              // true = только стример, модераторы и VIP; false = весь чат
@@ -209,6 +209,13 @@
     soundVolume: 0.35                  // Громкость звука (от 0.0 до 1.0)
   };
   // =============================================
+
+  // Ник можно задать прямо в ссылке: ?channel=ник_стримера
+  // Пример: https://verstell.github.io/quote/?channel=some_streamer
+  const urlChannel = new URLSearchParams(window.location.search).get('channel');
+  if (urlChannel) {
+    CONFIG.channel = urlChannel.toLowerCase().trim();
+  }
 
   const clipping = document.getElementById('clipping');
   const flash = document.getElementById('flash');
